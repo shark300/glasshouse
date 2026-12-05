@@ -84,6 +84,33 @@ function simulate(selection, change, ignoreSet, check, prepare) {
 }
 
 function row(result, key) { return result.rows.filter(function (r) { return r.key === key; })[0]; }
+
+// Automatic decoding states may appear in the advertised EQ list but are not writable effects.
+function configureAutomaticEq(mock) {
+  mock.views.EQ_VIEW_INFO = { ai_eq_list: [19, 14, 0, 13, 6, 5, 15, 16, 18], i_curr_eq: 0 };
+}
+[0, 15, 18].forEach(function (active) {
+  simulate(target, null, false, function (err, device) {
+    assert.ifError(err);
+    assert.strictEqual(row(device, 'i_curr_eq').value, active);
+    assert.deepEqual(row(device, 'i_curr_eq').options, [19, 14, 0, 13, 6, 5, 16]);
+  }, function (mock) {
+    configureAutomaticEq(mock);
+    mock.views.EQ_VIEW_INFO.i_curr_eq = active;
+  });
+});
+[15, 18].forEach(function (id) {
+  simulate(target, { key: 'i_curr_eq', value: id }, false, function (err, device, writes) {
+    assert.strictEqual(err, 'invalid');
+    assert.deepEqual(writes, []);
+  }, configureAutomaticEq);
+});
+simulate(target, { key: 'i_curr_eq', value: 16 }, false, function (err, device, writes) {
+  assert.ifError(err);
+  assert.deepEqual(writes, [{ i_curr_eq: 16 }]);
+  assert.strictEqual(row(device, 'i_curr_eq').value, 16);
+}, configureAutomaticEq);
+
 var change = { key: 'i_woofer_level', value: -2 };
 simulate(target, null, false, function (error, device) {
   assert.strictEqual(error, null);
