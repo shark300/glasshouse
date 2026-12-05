@@ -69,7 +69,10 @@ function controls(state) {
   var speaker = state[speakerView], settings = state[settingsView], eq = state[eqView];
   addRangeRow(speakerView, 'i_vol', speaker.i_vol_min, speaker.i_vol_max, 0, 1);
   addToggleRow(speakerView, 'b_mute');
-  addChoiceRow(eqView, 'i_curr_eq', eq.ai_eq_list);
+  // Dolby Atmos (15) and DTS:X (18) are automatic decoding states, not selectable effects.
+  addChoiceRow(eqView, 'i_curr_eq', Array.isArray(eq.ai_eq_list) ? eq.ai_eq_list.filter(function (id) {
+    return id !== 15 && id !== 18;
+  }) : eq.ai_eq_list);
   addChoiceRow(inputsView, 'i_curr_func', state[inputsView].ai_func_list);
   if (settings.b_nighttime_enable !== false) {
     if (typeof settings.b_night_time === 'boolean') addToggleRow(settingsView, 'b_night_time');
