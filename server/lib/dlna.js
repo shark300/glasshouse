@@ -34,52 +34,14 @@ function init(opts) {
   if (opts.request) requestFn = opts.request;
 }
 
-/**
- * Whether an address is on the local network: private IPv4 or link-local.
- * @param {string} host
- */
-function local(host) {
-  var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(host || ''));
-  if (!m) return false;
-  var a = +m[1], b = +m[2];
-  if ([+m[1], +m[2], +m[3], +m[4]].some(function (n) { return n > 255; })) return false;
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
-}
+var localHttp = require('./local-http');
+var local = localHttp.local, localUrl = localHttp.localUrl;
 
-// An address on the local network over HTTP, or null.
-function localUrl(u) {
-  var p;
-  try { p = url.parse(String(u || '')); } catch (e) { return null; }
-  if (!p || p.protocol !== 'http:' || !local(p.hostname)) return null;
-  return p;
-}
-
-/*
- * cb(err, body) for a GET or a POST to a local address, up to max bytes.
- */
 function fetchText(u, opts, cb) {
-  var p = localUrl(u);
-  if (!p) return setTimeout(function () { cb(new Error(msg('srv.dlna.notLocal', 'not an address on the local network'))); }, 0);
-  var done = false;
-  function finish(err, body) { if (!done) { done = true; cb(err, body); } }
-  var req = requestFn({
-    hostname: p.hostname, port: p.port || 80, path: p.path, method: opts.body ? 'POST' : 'GET',
-    headers: opts.headers || {}
-  }, function (res) {
-    if (res.statusCode !== 200) { res.resume(); return finish(new Error(msg('srv.dlna.status', 'the server answered {status}', { status: res.statusCode }))); }
-    var chunks = [], got = 0, max = opts.max || MAX_XML;
-    res.on('data', function (c) {
-      got += c.length;
-      if (got > max) { req.abort(); return finish(new Error(msg('srv.dlna.tooLarge', 'the answer was too large'))); }
-      chunks.push(c);
-    });
-    res.on('end', function () { finish(null, Buffer.concat(chunks)); });
-    res.on('error', function (e) { finish(e); });
-  });
-  req.setTimeout(opts.timeout || HTTP_MS, function () { req.abort(); finish(new Error(msg('srv.dlna.timedOut', 'timed out'))); });
-  req.on('error', function (e) { finish(e); });
-  if (opts.body) req.write(opts.body);
-  req.end();
+  localHttp.fetchText(u, {
+    request: requestFn, body: opts.body, headers: opts.headers,
+    max: opts.max || MAX_XML, timeout: opts.timeout || HTTP_MS
+  }, cb);
 }
 
 /*
